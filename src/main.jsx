@@ -283,11 +283,11 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             type="url"
             inputMode="url"
             autoComplete="off"
-            placeholder={status?.provider === "Gemini" ? "Kosongkan untuk Gemini" : "https://router.classai.id/v1"}
+            placeholder="contoh: https://router.classai.id/v1"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
           />
-          <label htmlFor="key">{status?.provider || "AI"} API key</label>
+          <label htmlFor="key">API key</label>
           {status?.keySource && (
             <p className="small">
               {status.keySource === "app" ? "Key dari Pengaturan" : "Key bawaan server"} sedang dipakai ({status.keyHint}).
@@ -312,7 +312,7 @@ function SettingsDialog({ status, onClose, onChange, children }) {
                 .{" "}
               </>
             ) : null}
-            Alamat dan key diuji dulu sebelum disimpan di server aplikasi. Key tidak ditampilkan lagi.
+            Bisa untuk layanan AI mana saja yang kompatibel OpenAI (ClassAI, OpenAI, OpenRouter, dll.). Alamat dan key diuji dulu sebelum disimpan di server aplikasi. Key tidak ditampilkan lagi.
           </p>
           {error && <p className="error-text small">{error}</p>}
           <div className="row">
