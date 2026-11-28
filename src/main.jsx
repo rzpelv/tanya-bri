@@ -312,7 +312,7 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
-          {status?.provider !== "Gemini" && (
+          {baseUrl.trim() && (
             <>
               <label htmlFor="model">Model</label>
               <input
