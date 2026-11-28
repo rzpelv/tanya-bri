@@ -13,9 +13,10 @@ Aturan:
 - Boleh memakai poin-poin dan **huruf tebal** untuk angka, batas, atau syarat penting.`;
 
 export class Rag {
-  constructor(store, { getKey }) {
+  constructor(store, { getKey, canEmbed = () => true }) {
     this.store = store;
     this.getKey = getKey;
+    this.canEmbed = canEmbed;
     this.jobs = Promise.resolve();
     this.index = null;
   }
@@ -79,7 +80,7 @@ export class Rag {
     const key = this.getKey();
     const base = baseUrl();
     const model = embedModel(base);
-    if (!key || (doc.embedded && doc.embedModel === model) || doc.status !== "ready" || !this.store.get(doc.id)) return;
+    if (!key || !this.canEmbed() || (doc.embedded && doc.embedModel === model) || doc.status !== "ready" || !this.store.get(doc.id)) return;
     const chunks = this.store.chunks.get(doc.id) || [];
     try {
       doc.embedding = true;
@@ -152,7 +153,7 @@ export class Rag {
     const rankings = [lexical];
     let aiError;
     const embedded = entries.filter((e) => e.vector && e.doc.embedModel === embedModel(base));
-    if (key && embedded.length) {
+    if (key && embedded.length && this.canEmbed()) {
       try {
         const [vector] = await embed(key, [question], "RETRIEVAL_QUERY", base);
         rankings.push(vectorSearch(embedded, vector, 30, filter));

@@ -2,7 +2,7 @@ async function request(path, options = {}) {
   const res = await fetch(path, options);
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.auth) window.dispatchEvent(new Event("tanya-bri:locked"));
-  if (!res.ok) throw new Error(data.error || `Gagal (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Gagal (${res.status})`), { data });
   return data;
 }
 
@@ -25,7 +25,7 @@ export const api = {
     }),
   remove: (id) => request(`/api/documents/${id}`, { method: "DELETE" }),
   ask: (question, history) => request("/api/chat", json("POST", { question, history })),
-  saveKey: (key, baseUrl) => request("/api/settings/key", json("PUT", { key, baseUrl })),
+  saveKey: (key, baseUrl, model) => request("/api/settings/key", json("PUT", { key, baseUrl, model })),
   removeKey: () => request("/api/settings/key", { method: "DELETE" }),
 };
 

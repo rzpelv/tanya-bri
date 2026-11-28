@@ -13,11 +13,20 @@ async function call(base, key, path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = new Error(data?.error?.message || `${providerName(base)} HTTP ${res.status}`);
+    const error = new Error(data?.error?.message || `HTTP ${res.status} di ${base}/${path}`);
     error.status = res.status;
     throw error;
   }
   return data;
+}
+
+export async function listModels(key, base) {
+  const res = await fetch(`${base}/models`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(20_000),
+  });
+  const data = await res.json().catch(() => ({}));
+  return res.ok && Array.isArray(data?.data) ? data.data.map((m) => m.id).filter(Boolean) : [];
 }
 
 export async function embed(key, texts, base) {
@@ -37,9 +46,9 @@ export const toMessages = (system, contents) => [
   })),
 ];
 
-export async function generate(key, { system, contents, temperature = 0.2 }, base) {
+export async function generate(key, { system, contents, temperature = 0.2, model }, base) {
   const data = await call(base, key, "chat/completions", {
-    model: CHAT_MODEL,
+    model: model || CHAT_MODEL,
     messages: toMessages(system, contents),
     temperature,
   });

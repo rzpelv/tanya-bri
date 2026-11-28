@@ -225,6 +225,8 @@ function AssistantMessage({ message, known }) {
 function SettingsDialog({ status, onClose, onChange, children }) {
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(status?.baseUrl || "");
+  const [model, setModel] = useState(status?.customModel || "");
+  const [models, setModels] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async (event) => {
@@ -232,12 +234,14 @@ function SettingsDialog({ status, onClose, onChange, children }) {
     setBusy(true);
     setError("");
     try {
-      const next = await api.saveKey(key, baseUrl);
+      const next = await api.saveKey(key, baseUrl, model);
       onChange(next);
       setKey("");
       setBaseUrl(next.baseUrl || "");
+      setModel(next.customModel || "");
     } catch (e) {
       setError(e.message);
+      if (e.data?.models?.length) setModels(e.data.models);
     } finally {
       setBusy(false);
     }
@@ -248,6 +252,7 @@ function SettingsDialog({ status, onClose, onChange, children }) {
       const next = await api.removeKey();
       onChange(next);
       setBaseUrl(next.baseUrl || "");
+      setModel("");
     } finally {
       setBusy(false);
     }
@@ -264,9 +269,14 @@ function SettingsDialog({ status, onClose, onChange, children }) {
         {children}
         <div className="section-label">AI</div>
         {status?.ai ? (
-          <p className="pill ok">
-            <Check size={14} /> AI aktif · {status.model}
-          </p>
+          <>
+            <p className="pill ok">
+              <Check size={14} /> AI aktif · {status.model}
+            </p>
+            {status.embeddings === false && (
+              <p className="muted small">Layanan ini tidak mendukung embeddings, jadi dokumen dicari dengan kata kunci.</p>
+            )}
+          </>
         ) : (
           <p className="pill warn">
             <Search size={14} /> Mode pencarian (AI belum aktif)
@@ -283,11 +293,11 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             type="url"
             inputMode="url"
             autoComplete="off"
-            placeholder={status?.provider === "Gemini" ? "Kosongkan untuk Gemini" : "https://router.classai.id/v1"}
+            placeholder="contoh: https://router.classai.id/v1"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
           />
-          <label htmlFor="key">{status?.provider || "AI"} API key</label>
+          <label htmlFor="key">API key</label>
           {status?.keySource && (
             <p className="small">
               {status.keySource === "app" ? "Key dari Pengaturan" : "Key bawaan server"} sedang dipakai ({status.keyHint}).
@@ -302,6 +312,24 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
+          {(baseUrl.trim() || status?.provider !== "Gemini") && (
+            <>
+              <label htmlFor="model">Model</label>
+              <input
+                id="model"
+                list="model-list"
+                autoComplete="off"
+                placeholder={`Kosongkan untuk ${status?.defaultModel || "model bawaan"}`}
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <datalist id="model-list">
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </>
+          )}
           <p className="muted small">
             {status?.provider === "Gemini" ? (
               <>
@@ -312,7 +340,7 @@ function SettingsDialog({ status, onClose, onChange, children }) {
                 .{" "}
               </>
             ) : null}
-            Alamat dan key diuji dulu sebelum disimpan di server aplikasi. Key tidak ditampilkan lagi.
+            Bisa untuk layanan AI mana saja yang kompatibel OpenAI (ClassAI, OpenAI, OpenRouter, dll.). Alamat dan key diuji dulu sebelum disimpan di server aplikasi. Key tidak ditampilkan lagi.
           </p>
           {error && <p className="error-text small">{error}</p>}
           <div className="row">
@@ -324,7 +352,12 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             <button
               type="submit"
               className="button"
-              disabled={busy || (!key.trim() && baseUrl.trim().replace(/\/+$/, "") === (status?.baseUrl || ""))}
+              disabled={
+                busy ||
+                (!key.trim() &&
+                  baseUrl.trim().replace(/\/+$/, "") === (status?.baseUrl || "") &&
+                  model.trim() === (status?.customModel || ""))
+              }
             >
               {busy ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />} Simpan & uji
             </button>

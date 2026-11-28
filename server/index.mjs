@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Store, sha256 } from "./store.mjs";
 import { Rag } from "./rag.mjs";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { embed, generate, chatModel, provider, configKey, baseUrl, setBaseUrl, normalizeBaseUrl, ENV_BASE_URL, ENV_KEY } from "./ai.mjs";
+import { embed, embedModel, generate, listModels, setModel, DEFAULT_MODEL, chatModel, provider, configKey, baseUrl, setBaseUrl, normalizeBaseUrl, ENV_BASE_URL, ENV_KEY } from "./ai.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticRoot = resolve(process.env.STATIC_DIR || join(here, "..", "dist"));
@@ -17,9 +17,11 @@ const store = await new Store(dataDir).load();
 const envKey = ENV_KEY;
 const DAILY_AI_LIMIT = process.env.AI_DAILY_LIMIT ? Number(process.env.AI_DAILY_LIMIT) : Infinity;
 setBaseUrl(store.config.aiBaseUrl);
+setModel(store.config.aiModel);
 // The server key only ever goes to the server's own address.
 const getKey = () => store.config[configKey()] || (baseUrl() === ENV_BASE_URL ? envKey : null) || null;
-const rag = new Rag(store, { getKey });
+const canEmbed = () => store.config.noEmbed !== embedModel();
+const rag = new Rag(store, { getKey, canEmbed });
 rag.embedMissing();
 
 const types = {
@@ -71,12 +73,15 @@ function status() {
   return {
     ai: Boolean(getKey()),
     keySource: store.config[configKey()] ? "app" : getKey() ? "env" : null,
+    embeddings: canEmbed(),
     keyHint: getKey() ? `…${getKey().slice(-4)}` : null,
     hasEnvKey: Boolean(envKey),
     baseUrl: baseUrl() || null,
     baseSource: store.config.aiBaseUrl ? "app" : baseUrl() ? "env" : null,
     custom: Boolean(store.config.aiBaseUrl || store.config[configKey()]),
     model: chatModel(),
+    customModel: store.config.aiModel || null,
+    defaultModel: DEFAULT_MODEL,
     provider: provider(),
   };
 }
@@ -238,17 +243,39 @@ async function api(req, res, url) {
     // A saved key stays with its address; another address needs its own key (or the server's, for the server's address).
     const value = typed || (base === baseUrl() ? getKey() : base === ENV_BASE_URL ? envKey : null);
     if (!value) return send(res, 400, { error: "Isi API key untuk alamat ini." });
+    const chosen = body.model === undefined ? store.config.aiModel || "" : String(body.model).trim();
+    if (!/^[\w.:/@+-]{0,120}$/.test(chosen)) return send(res, 400, { error: "Nama model tidak valid." });
+    try {
+      const reply = await generate(
+        value,
+        { system: "Balas singkat.", contents: [{ role: "user", parts: [{ text: "tes" }] }], model: chosen || DEFAULT_MODEL },
+        base,
+      );
+      if (!reply) throw new Error("tidak ada jawaban dari layanan ini");
+    } catch (error) {
+      const hint = error.status === 404 && base && !/\/v\d+$/.test(base) ? ' Alamat API biasanya diakhiri "/v1".' : "";
+      const models = (await listModels(value, base).catch(() => [])).slice(0, 300);
+      const pick = models.length ? " Pilih salah satu model yang tersedia di kolom Model." : "";
+      return send(res, 400, { error: `Gagal terhubung ke ${provider(base)}: ${error.message}.${hint}${pick}`, models });
+    }
+    // Some services have no embeddings; documents are then found by keyword search only.
+    let embedOk = true;
     try {
       await embed(value, ["tes"], "RETRIEVAL_QUERY", base);
-      await generate(value, { system: "Balas singkat.", contents: [{ role: "user", parts: [{ text: "tes" }] }] }, base);
     } catch (error) {
-      return send(res, 400, { error: `Gagal terhubung ke ${provider(base)}: ${error.message}` });
+      embedOk = error.status !== 404 && error.status !== 405;
     }
     if (base && base !== ENV_BASE_URL) store.config.aiBaseUrl = base;
     else delete store.config.aiBaseUrl;
     if (value !== envKey || base !== ENV_BASE_URL) store.config[configKey(base)] = value;
     else delete store.config[configKey(base)];
+    // Remembered per endpoint and model, so a different embedding model is tried again.
+    if (embedOk) delete store.config.noEmbed;
+    else store.config.noEmbed = embedModel(base);
+    if (base && chosen && chosen !== DEFAULT_MODEL) store.config.aiModel = chosen;
+    else delete store.config.aiModel;
     setBaseUrl(store.config.aiBaseUrl);
+    setModel(store.config.aiModel);
     await store.saveConfig();
     rag.embedMissing();
     return send(res, 200, status());
@@ -258,7 +285,10 @@ async function api(req, res, url) {
     delete store.config.aiBaseUrl;
     delete store.config.aiKey;
     delete store.config.geminiKey;
+    delete store.config.noEmbed;
+    delete store.config.aiModel;
     setBaseUrl(null);
+    setModel(null);
     await store.saveConfig();
     rag.embedMissing();
     return send(res, 200, status());
