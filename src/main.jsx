@@ -225,6 +225,8 @@ function AssistantMessage({ message, known }) {
 function SettingsDialog({ status, onClose, onChange, children }) {
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(status?.baseUrl || "");
+  const [model, setModel] = useState(status?.customModel || "");
+  const [models, setModels] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async (event) => {
@@ -232,12 +234,14 @@ function SettingsDialog({ status, onClose, onChange, children }) {
     setBusy(true);
     setError("");
     try {
-      const next = await api.saveKey(key, baseUrl);
+      const next = await api.saveKey(key, baseUrl, model);
       onChange(next);
       setKey("");
       setBaseUrl(next.baseUrl || "");
+      setModel(next.customModel || "");
     } catch (e) {
       setError(e.message);
+      if (e.data?.models?.length) setModels(e.data.models);
     } finally {
       setBusy(false);
     }
@@ -248,6 +252,7 @@ function SettingsDialog({ status, onClose, onChange, children }) {
       const next = await api.removeKey();
       onChange(next);
       setBaseUrl(next.baseUrl || "");
+      setModel("");
     } finally {
       setBusy(false);
     }
@@ -307,6 +312,24 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
+          {status?.provider !== "Gemini" && (
+            <>
+              <label htmlFor="model">Model</label>
+              <input
+                id="model"
+                list="model-list"
+                autoComplete="off"
+                placeholder={`Kosongkan untuk ${status?.defaultModel || "model bawaan"}`}
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <datalist id="model-list">
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </>
+          )}
           <p className="muted small">
             {status?.provider === "Gemini" ? (
               <>
@@ -329,7 +352,12 @@ function SettingsDialog({ status, onClose, onChange, children }) {
             <button
               type="submit"
               className="button"
-              disabled={busy || (!key.trim() && baseUrl.trim().replace(/\/+$/, "") === (status?.baseUrl || ""))}
+              disabled={
+                busy ||
+                (!key.trim() &&
+                  baseUrl.trim().replace(/\/+$/, "") === (status?.baseUrl || "") &&
+                  model.trim() === (status?.customModel || ""))
+              }
             >
               {busy ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />} Simpan & uji
             </button>
