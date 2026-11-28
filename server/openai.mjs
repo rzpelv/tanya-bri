@@ -13,7 +13,7 @@ async function call(base, key, path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = new Error(data?.error?.message || `${providerName(base)} HTTP ${res.status}`);
+    const error = new Error(data?.error?.message || `HTTP ${res.status} di ${base}/${path}`);
     error.status = res.status;
     throw error;
   }

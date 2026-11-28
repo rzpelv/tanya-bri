@@ -19,7 +19,7 @@ const DAILY_AI_LIMIT = process.env.AI_DAILY_LIMIT ? Number(process.env.AI_DAILY_
 setBaseUrl(store.config.aiBaseUrl);
 // The server key only ever goes to the server's own address.
 const getKey = () => store.config[configKey()] || (baseUrl() === ENV_BASE_URL ? envKey : null) || null;
-const rag = new Rag(store, { getKey });
+const rag = new Rag(store, { getKey, canEmbed: () => !store.config.noEmbed });
 rag.embedMissing();
 
 const types = {
@@ -71,6 +71,7 @@ function status() {
   return {
     ai: Boolean(getKey()),
     keySource: store.config[configKey()] ? "app" : getKey() ? "env" : null,
+    embeddings: !store.config.noEmbed,
     keyHint: getKey() ? `…${getKey().slice(-4)}` : null,
     hasEnvKey: Boolean(envKey),
     baseUrl: baseUrl() || null,
@@ -239,15 +240,24 @@ async function api(req, res, url) {
     const value = typed || (base === baseUrl() ? getKey() : base === ENV_BASE_URL ? envKey : null);
     if (!value) return send(res, 400, { error: "Isi API key untuk alamat ini." });
     try {
-      await embed(value, ["tes"], "RETRIEVAL_QUERY", base);
       await generate(value, { system: "Balas singkat.", contents: [{ role: "user", parts: [{ text: "tes" }] }] }, base);
     } catch (error) {
-      return send(res, 400, { error: `Gagal terhubung ke ${provider(base)}: ${error.message}` });
+      const hint = error.status === 404 && base && !/\/v\d+$/.test(base) ? ' Alamat API biasanya diakhiri "/v1".' : "";
+      return send(res, 400, { error: `Gagal terhubung ke ${provider(base)}: ${error.message}.${hint}` });
+    }
+    // Some services have no embeddings; documents are then found by keyword search only.
+    let canEmbed = true;
+    try {
+      await embed(value, ["tes"], "RETRIEVAL_QUERY", base);
+    } catch {
+      canEmbed = false;
     }
     if (base && base !== ENV_BASE_URL) store.config.aiBaseUrl = base;
     else delete store.config.aiBaseUrl;
     if (value !== envKey || base !== ENV_BASE_URL) store.config[configKey(base)] = value;
     else delete store.config[configKey(base)];
+    if (canEmbed) delete store.config.noEmbed;
+    else store.config.noEmbed = true;
     setBaseUrl(store.config.aiBaseUrl);
     await store.saveConfig();
     rag.embedMissing();
@@ -258,6 +268,7 @@ async function api(req, res, url) {
     delete store.config.aiBaseUrl;
     delete store.config.aiKey;
     delete store.config.geminiKey;
+    delete store.config.noEmbed;
     setBaseUrl(null);
     await store.saveConfig();
     rag.embedMissing();

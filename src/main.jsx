@@ -264,9 +264,14 @@ function SettingsDialog({ status, onClose, onChange, children }) {
         {children}
         <div className="section-label">AI</div>
         {status?.ai ? (
-          <p className="pill ok">
-            <Check size={14} /> AI aktif · {status.model}
-          </p>
+          <>
+            <p className="pill ok">
+              <Check size={14} /> AI aktif · {status.model}
+            </p>
+            {status.embeddings === false && (
+              <p className="muted small">Layanan ini tidak mendukung embeddings, jadi dokumen dicari dengan kata kunci.</p>
+            )}
+          </>
         ) : (
           <p className="pill warn">
             <Search size={14} /> Mode pencarian (AI belum aktif)
