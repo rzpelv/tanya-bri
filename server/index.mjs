@@ -240,7 +240,8 @@ async function api(req, res, url) {
     const value = typed || (base === baseUrl() ? getKey() : base === ENV_BASE_URL ? envKey : null);
     if (!value) return send(res, 400, { error: "Isi API key untuk alamat ini." });
     try {
-      await generate(value, { system: "Balas singkat.", contents: [{ role: "user", parts: [{ text: "tes" }] }] }, base);
+      const reply = await generate(value, { system: "Balas singkat.", contents: [{ role: "user", parts: [{ text: "tes" }] }] }, base);
+      if (!reply) throw new Error("tidak ada jawaban dari layanan ini");
     } catch (error) {
       const hint = error.status === 404 && base && !/\/v\d+$/.test(base) ? ' Alamat API biasanya diakhiri "/v1".' : "";
       return send(res, 400, { error: `Gagal terhubung ke ${provider(base)}: ${error.message}.${hint}` });
