@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Store, sha256 } from "./store.mjs";
 import { Rag } from "./rag.mjs";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { embed, generate, chatModel, provider, configKey, baseUrl, setBaseUrl, normalizeBaseUrl, ENV_BASE_URL, ENV_KEY } from "./ai.mjs";
+import { embed, embedModel, generate, chatModel, provider, configKey, baseUrl, setBaseUrl, normalizeBaseUrl, ENV_BASE_URL, ENV_KEY } from "./ai.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticRoot = resolve(process.env.STATIC_DIR || join(here, "..", "dist"));
@@ -19,7 +19,8 @@ const DAILY_AI_LIMIT = process.env.AI_DAILY_LIMIT ? Number(process.env.AI_DAILY_
 setBaseUrl(store.config.aiBaseUrl);
 // The server key only ever goes to the server's own address.
 const getKey = () => store.config[configKey()] || (baseUrl() === ENV_BASE_URL ? envKey : null) || null;
-const rag = new Rag(store, { getKey, canEmbed: () => !store.config.noEmbed });
+const canEmbed = () => store.config.noEmbed !== embedModel();
+const rag = new Rag(store, { getKey, canEmbed });
 rag.embedMissing();
 
 const types = {
@@ -71,7 +72,7 @@ function status() {
   return {
     ai: Boolean(getKey()),
     keySource: store.config[configKey()] ? "app" : getKey() ? "env" : null,
-    embeddings: !store.config.noEmbed,
+    embeddings: canEmbed(),
     keyHint: getKey() ? `…${getKey().slice(-4)}` : null,
     hasEnvKey: Boolean(envKey),
     baseUrl: baseUrl() || null,
@@ -257,8 +258,9 @@ async function api(req, res, url) {
     else delete store.config.aiBaseUrl;
     if (value !== envKey || base !== ENV_BASE_URL) store.config[configKey(base)] = value;
     else delete store.config[configKey(base)];
+    // Remembered per endpoint and model, so a different embedding model is tried again.
     if (canEmbed) delete store.config.noEmbed;
-    else store.config.noEmbed = true;
+    else store.config.noEmbed = embedModel(base);
     setBaseUrl(store.config.aiBaseUrl);
     await store.saveConfig();
     rag.embedMissing();
