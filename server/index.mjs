@@ -249,8 +249,8 @@ async function api(req, res, url) {
     let canEmbed = true;
     try {
       await embed(value, ["tes"], "RETRIEVAL_QUERY", base);
-    } catch {
-      canEmbed = false;
+    } catch (error) {
+      canEmbed = error.status !== 404 && error.status !== 405;
     }
     if (base && base !== ENV_BASE_URL) store.config.aiBaseUrl = base;
     else delete store.config.aiBaseUrl;
